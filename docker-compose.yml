@@ -1,0 +1,60 @@
+# Laboratorio API Gateway + Microservicio A con NATS
+# Levantar todo: docker compose up -d --build
+# Probar Nest->NATS->Node:  POST http://localhost:3000/saludo     body { "nombre": "Luis" }
+# Probar Nest->NATS->Python: POST http://localhost:3000/saludo-python  body { "nombre": "Luis" }
+#
+# Si falla el pull de 'nats' (ej. "no such host"): revisa DNS/conectividad;
+# puedes levantar solo los microservicios con: docker compose up -d --build microservice-a api-gateway
+# y usar NATS en local (docker run -p 4222:4222 nats:2-alpine) cuando tengas red.
+
+services:
+  nats:
+    image: nats:2-alpine
+    container_name: nats-server
+    ports:
+      - "4222:4222" # Cliente NATS
+      - "8222:8222" # HTTP monitoring (opcional)
+    command: [ "--http_port", "8222" ]
+
+  microservice-a:
+    build:
+      context: ./microservice-a
+      dockerfile: Dockerfile
+    container_name: microservice-a
+    environment:
+      NATS_HOST: nats
+      NATS_PORT: "4222"
+    depends_on:
+      - nats
+    restart: always
+
+  microservice-b:
+    build:
+      context: ./microservice-b
+      dockerfile: Dockerfile
+    container_name: microservice-b
+    environment:
+      NATS_HOST: nats
+      NATS_PORT: "4222"
+    ports:
+      - "8000:8000"
+    depends_on:
+      - nats
+    restart: always
+
+  api-gateway:
+    build:
+      context: ./api-gateway
+      dockerfile: Dockerfile
+    container_name: api-gateway
+    ports:
+      - "3000:3000"
+    environment:
+      PORT: "3000"
+      NATS_HOST: nats
+      NATS_PORT: "4222"
+    depends_on:
+      - nats
+      - microservice-a
+      - microservice-b
+    restart: always
